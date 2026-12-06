@@ -1093,3 +1093,10 @@ table.compare{border-collapse:separate;border-spacing:0;width:max-content;min-wi
 .ask-out{color:var(--red);font-size:13px}
 @media (max-width:640px){.ask-choice{padding-left:0}.ask-detail{padding-left:14px}.ask-choice button{flex:1}}
 @media (max-width:640px){.ask-choice .ask-mark{margin-left:0;flex:1 1 40%}}
+/* Zeytinlik tab */
+.olive-page .ol-sort{display:inline-flex;gap:6px;align-items:center;margin-left:auto;font-size:13px;color:var(--muted)}
+.olive-page .ol-flag{color:var(--muted)}.olive-page .ol-flag.bad{color:var(--red)}.olive-page .ol-flag.good{color:var(--green)}.olive-page .ol-flag.warn{color:var(--gold)}
+.ol-parts{width:100%;border-collapse:collapse;font-size:13px;margin:4px 0 8px}.ol-parts td{padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+.ol-parts .ol-pts{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.ol-parts .ol-why{display:block;color:var(--muted)}
+.ol-parts .ol-pen td{color:var(--red)}
+@media (max-width:640px){.olive-page .ol-sort{margin-left:0}}
