@@ -1099,4 +1099,14 @@ table.compare{border-collapse:separate;border-spacing:0;width:max-content;min-wi
 .ol-parts{width:100%;border-collapse:collapse;font-size:13px;margin:4px 0 8px}.ol-parts td{padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:top}
 .ol-parts .ol-pts{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.ol-parts .ol-why{display:block;color:var(--muted)}
 .ol-parts .ol-pen td{color:var(--red)}
+.olive-page .ol-mine{flex-basis:100%;display:flex;gap:6px;flex-wrap:wrap}.olive-page .ol-mine:empty{display:none}
+.olive-page .listing-grid{margin-top:10px}
+.olive-page .listing.rc{cursor:default}
+.olive-page .listing.rc .rc-foot{padding-bottom:8px}
+.olive-page .ol-flags{font-size:12px}
+.olive-page .ol-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.olive-page .ol-saved{font-size:12px;color:var(--muted)}
+.olive-page .ol-more summary{cursor:pointer;font-size:12.5px;color:var(--muted)}
+.olive-page .listing.rc.is-dismissed{opacity:.7}
+.olive-page .rc-thumb{font-size:8px}
 @media (max-width:640px){.olive-page .ol-sort{margin-left:0}}

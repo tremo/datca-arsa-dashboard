@@ -10,10 +10,11 @@
 <body class="status-page asks-page olive-page">
   <header class="topbar"><div class="container"><a class="brand" href="index.html">Datça <span>/ arsa araştırması</span></a><nav aria-label="Ana menü"><a href="index.html">İlanlar</a><a href="map.html">Harita</a><a href="compare.html">Karşılaştır</a><a href="zeytin.html" aria-current="page">Zeytinlik</a><a href="sorular.html">Soru onayı</a><a href="durum.html">Durum</a><button id="signOut" hidden>Çıkış</button><a href="http://verda.localhost:18771/control" class="nav-local" title="Ajanların yerel paneli: yalnız Verda’nın çalıştığı Mac’te açılır" target="_blank" rel="noopener">Verda paneli ↗</a></nav></div></header>
   <main class="container">
-    <section class="hero"><h1>Zeytinlik</h1><p>Milas ve Aydın zeytinlikleri, gece turunun puanıyla. Bir ilana dokununca puanın hangi kalemlerden geldiğini ve bilinmeyenleri görürsün.</p><div id="source" class="source">Yalnız yetkili hesap</div><p id="oliveMeta" class="source"></p></section>
+    <section class="hero"><h1>Zeytinlik</h1><p>Milas ve Aydın zeytinlikleri, gece turunun puanıyla. ★ Kısa liste, ☆ Belki ve ✕ Ele Datça ilanlarındaki gibi çalışır; elediğin ilan Telegram raporuna da girmez.</p><div id="source" class="source">Yalnız yetkili hesap</div><p id="oliveMeta" class="source"></p></section>
     <section id="gate" class="gate" aria-live="polite"><h2 id="gateTitle">Giriş gerekli</h2><p id="authMessage">Bu sayfa yalnız yetkili Google hesabına açık.</p><button id="signIn" class="primary">Google ile giriş yap</button><button id="retry" hidden>Yeniden dene</button></section>
-    <div id="workspace" hidden><div id="oliveFilters" class="asks-filters" role="group" aria-label="İlçe"></div><div id="oliveBody"></div></div>
+    <div id="workspace" hidden><div id="oliveFilters" class="asks-filters" role="group" aria-label="İlçe"></div><div id="oliveBody" class="listing-grid"></div></div>
   </main>
+  <dialog id="photoViewer" class="photo-viewer" aria-label="Fotoğraf"><button id="closePhoto" type="button" aria-label="Fotoğrafı kapat">✕</button><button id="photoPrev" class="photo-nav is-prev" type="button" aria-label="Önceki fotoğraf">‹</button><button id="photoNext" class="photo-nav is-next" type="button" aria-label="Sonraki fotoğraf">›</button><img id="photoViewerImg" alt=""><p id="photoViewerCaption"></p></dialog>
   <script type="module" src="zeytin.js"></script>
 </body>
 </html>
