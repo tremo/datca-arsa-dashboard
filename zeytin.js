@@ -1,4 +1,4 @@
-import {$,esc,num,money,readableTitle,decisionMark,connect,loadOlive,saveDecisionOnly} from './client.js';
+import {$,esc,num,money,readableTitle,decisionMark,connect,loadOlive,saveDecisionOnly,getAsset} from './client.js';
 // The olive channel's last round (meta/olive) in the same card as a Datça listing: score, photo, links, the same ★ / ☆ / Ele buttons.
 // A decision is written to the listing's feedback document exactly as on a Datça listing; Verda sends it to the olive store (never to Datça's
 // facts), and "Ele" keeps the listing out of the Telegram report. The page shows the dashboard's own word at once, Verda's when there is none.
@@ -22,10 +22,14 @@ function chips(r){const out=[];
  if(r.gi)out.push(['yes','🏅',r.gi]);
  return out.map(([s,i,t])=>`<span class="chip state-${s}"><i aria-hidden="true">${esc(i)}</i>${esc(t)}</span>`).join('')}
 function thumb(r){const p=r.photos||[];return p.length?`<button type="button" class="rc-thumb" data-gallery="${esc(r.id)}" data-count="${p.length}" aria-label="${p.length} fotoğrafı aç"><img src="${esc(p[0].thumb)}" alt="" loading="lazy" onerror="this.parentNode.textContent='Fotoğraf açılmadı'"></button>`:''}
+// The crowns counted from the air (Esri picture, dots on each crown) beside the seller's and the deed's count; the picture opens on demand.
+const month=d=>d?new Date(d+'T00:00').toLocaleDateString('tr-TR',{month:'long',year:'numeric'}):'';
+function sat(r){const s=r.sat;if(!s)return '';
+ return `<div class="rc-foot ol-sat"><p><b>Uydudan ${num(s.large)} iri</b> + ${num(s.all-s.large)} küçük taç${s.date?` · görüntü ${esc(month(s.date))}`:''} · ${esc(s.compare||'')}${s.asset?` <button type="button" class="button ask-link" data-sat="${esc(s.asset)}" data-title="${esc(readableTitle(r.title))}">Noktalı resim</button>`:''}</p>${s.review?`<p class="dt-note">Göz kontrolü: ${esc(s.review)}</p>`:''}</div>`}
 function card(r){const d=decisionOf(r),cell=(cls,label,value,tip='')=>`<div class="${cls}"${tip?` title="${esc(tip)}"`:''}><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`;
  const star=d==='shortlist'?'<i class="rc-star" role="img" aria-label="Kısa listende">★</i>':d==='maybe'?'<i class="rc-star is-maybe" role="img" aria-label="Belki dedin">☆</i>':'';
  const ground=r.elevation_m!=null?`${num(Math.round(r.elevation_m))} m`:'—';
- const nums=`<dl class="rc-nums">${cell('c-price','Fiyat',mShort(r.price_tl),money(r.price_tl))}${cell('c-area','Alan',r.area_m2?num(r.area_m2/DONUM)+' dön.':'—',r.area_m2?num(r.area_m2)+' m²':'')}${cell('c-unit','m²',r.per_m2?money(r.per_m2):'—','m² fiyatı')}${cell('c-trees','Ağaç',r.trees?num(r.trees):'—',r.trees_how||'')}${cell('c-elev','Rakım',ground,r.elevation_m!=null?`%${num(Math.round(r.slope_pct??0))} eğim${r.faces?' · '+r.faces:''}`:'')}</dl>`;
+ const nums=`<dl class="rc-nums">${cell('c-price','Fiyat',mShort(r.price_tl),money(r.price_tl))}${cell('c-area','Alan',r.area_m2?num(r.area_m2/DONUM)+' dön.':'—',r.area_m2?num(r.area_m2)+' m²':'')}${cell('c-unit','m²',r.per_m2?money(r.per_m2):'—','m² fiyatı')}${cell('c-trees','Ağaç',(r.trees?num(r.trees):'—')+(r.sat?` · uydu ${num(r.sat.large)}`:''),[r.trees_how,r.sat&&`uydudan ${num(r.sat.large)} iri taç`].filter(Boolean).join(' · '))}${cell('c-elev','Rakım',ground,r.elevation_m!=null?`%${num(Math.round(r.slope_pct??0))} eğim${r.faces?' · '+r.faces:''}`:'')}</dl>`;
  const sub=`<p class="rc-sub"><span class="rc-place"><strong>${esc(r.place||'—')}</strong> · ${esc(r.town)}</span>${r.kind?`<strong class="rc-type">${esc(r.kind)}</strong>`:''}<span>#${esc(r.id)}</span></p>`;
  const flags=(r.flags||[]).filter(f=>!(r.gi&&f.text.includes(r.gi))).map(f=>`<span class="ol-flag ${esc(f.tone)}">${f.tone==='good'?'⭐':f.tone==='bad'?'🔴':'⚠'} ${esc(f.text)}</span>`);
  if(r.area_warning&&!(r.flags||[]).some(f=>f.text===r.area_warning))flags.push(`<span class="ol-flag warn">⚠ ${esc(r.area_warning)}</span>`);
@@ -34,10 +38,10 @@ function card(r){const d=decisionOf(r),cell=(cls,label,value,tip='')=>`<div clas
  <div class="rc-top"><span class="rc-score band-${band(r.score)}" title="Zeytinlik puanı; bilinen kalemlerin en çok ${num(r.known_max)} puanı"><b>${num(Math.round(r.score))}</b><small>puan</small>${star}</span>
  <div class="rc-id"><h3 title="${esc(readableTitle(r.title))}">${decisionMark(d)}<span>${esc(readableTitle(r.title))}</span></h3>${sub}</div>${nums}</div>
  <div class="rc-crit">${chips(r)}<span class="rc-links">${thumb(r)}${smallLink(r.sahibinden,'Sahibinden')}${r.tkgm?smallLink(r.tkgm,'TKGM'):''}</span></div>
- ${flags.length?`<p class="rc-foot ol-flags">${flags.join(' · ')}</p>`:''}
+ ${flags.length?`<p class="rc-foot ol-flags">${flags.join(' · ')}</p>`:''}${sat(r)}
  <div class="rc-foot ol-actions" role="group" aria-label="Kararın">${buttons}<span class="ol-saved" role="status"></span></div>
  <details class="rc-foot ol-more"><summary>Puan dökümü${(r.unknown||[]).length?` · ${num(r.unknown.length)} bilinmeyen`:''}</summary>${parts(r)}${(r.unknown||[]).length?`<p class="dt-note">Bilinmeyen: ${esc(r.unknown.join(' · '))}</p>`:''}
- ${r.trees_how?`<p class="dt-note">Ağaç: ${esc(r.trees_how)}</p>`:''}${r.heat40_days!=null?`<p class="dt-note">Bilgi: 2040'larda yılda ${num(Math.round(r.heat40_days))} gün ≥40 °C</p>`:''}</details></article>`}
+ ${r.trees_how?`<p class="dt-note">Ağaç: ${esc(r.trees_how)}</p>`:''}${r.sat?.note?`<p class="dt-note">Uydu sayımı: ${esc(r.sat.note)} Sayım tahmindir: zeytin, yabani zeytin, meşe ve maki yukarıdan benzer görünür; genç fidanlar görünmez.</p>`:''}${r.heat40_days!=null?`<p class="dt-note">Bilgi: 2040'larda yılda ${num(Math.round(r.heat40_days))} gün ≥40 °C</p>`:''}</details></article>`}
 function draw(){const rows=data.rows||[],count=k=>rows.filter(r=>decisionOf(r)===k).length;
  const visible=rows.filter(r=>mine?decisionOf(r)===mine:decisionOf(r)!=='excluded');
  const towns=[...new Set(rows.map(r=>r.town))].sort((a,b)=>a.localeCompare(b,'tr'));
@@ -56,8 +60,12 @@ async function decide(article,choice){const id=article.dataset.id,r=data.rows.fi
 // Photos: the listing's own, one at a time; arrows, keys and swipes move between them.
 let gallery={list:[],i:0,title:''};
 function showPhoto(){const p=gallery.list[gallery.i],img=$('photoViewerImg');img.src=p.full;img.alt=`${gallery.title} · ${gallery.i+1}/${gallery.list.length}`;$('photoViewerCaption').textContent=img.alt}
+async function openSat(b){const label=b.textContent;b.disabled=true;b.textContent='Yükleniyor…';
+ try{const src=await getAsset(b.dataset.sat);gallery={list:[{full:src}],i:0,title:`${b.dataset.title} · uydudan sayılan taçlar (sarı: iri, mavi: küçük)`};$('photoViewer').dataset.gallery='';$('photoViewer').showModal();showPhoto();b.textContent=label}
+ catch(e){b.textContent='Resim açılamadı'}finally{b.disabled=false}}
 const step=d=>{if(gallery.list.length<2)return;gallery.i=(gallery.i+d+gallery.list.length)%gallery.list.length;showPhoto()};
-$('oliveBody').onclick=e=>{const g=e.target.closest('[data-gallery]');if(g){const r=data.rows.find(x=>String(x.id)===g.dataset.gallery);gallery={list:r.photos,i:0,title:readableTitle(r.title)};$('photoViewer').dataset.gallery='1';$('photoViewer').showModal();showPhoto();return}
+$('oliveBody').onclick=e=>{const sb=e.target.closest('[data-sat]');if(sb){openSat(sb);return}
+ const g=e.target.closest('[data-gallery]');if(g){const r=data.rows.find(x=>String(x.id)===g.dataset.gallery);gallery={list:r.photos,i:0,title:readableTitle(r.title)};$('photoViewer').dataset.gallery='1';$('photoViewer').showModal();showPhoto();return}
  const b=e.target.closest('[data-decide]');if(b)decide(b.closest('article'),b.dataset.decide)};
 $('photoPrev').onclick=()=>step(-1);$('photoNext').onclick=()=>step(1);$('closePhoto').onclick=()=>$('photoViewer').close();
 $('photoViewer').addEventListener('click',e=>{if(e.target===$('photoViewer'))$('photoViewer').close()});
