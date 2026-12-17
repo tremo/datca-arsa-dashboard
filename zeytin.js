@@ -143,8 +143,11 @@ function draw(){const rows=data.rows||[],count=k=>rows.filter(r=>decisionOf(r)==
   +`<div class="ol-mine">${MINE.map(([k,i,l])=>count(k)||mine===k?`<button type="button" class="qd qd-${k}" data-m="${k}" aria-pressed="${mine===k}"><i aria-hidden="true">${i}</i>${l} <b>${num(count(k))}</b></button>`:'').join('')}</div>`;
  const view=visible.filter(r=>town==='all'||r.town===town).slice().sort((a,b)=>key[sort](a)-key[sort](b));
  $('oliveBody').innerHTML=view.length?view.map(card).join(''):`<p class="notice">${mine?'Bu kararla işaretlediğin ilan yok.':'Bu süzgece uyan ilan yok.'}</p>`;
+ const shortBtn=$('onlyShortlistMap');
+ if(shortBtn){shortBtn.setAttribute('aria-pressed',String(mine==='shortlist'));shortBtn.textContent=`★ Sadece gezi / kısa liste (${num(count('shortlist'))})`}
  drawMap(view)}
 $('oliveFilters').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.t){town=b.dataset.t;mapFittedOnce=false}if(b.dataset.s)sort=b.dataset.s;if(b.dataset.m){mine=mine===b.dataset.m?'':b.dataset.m;mapFittedOnce=false}draw()};
+$('onlyShortlistMap').onclick=()=>{mine=mine==='shortlist'?'':'shortlist';town='all';mapFittedOnce=false;draw()};
 $('toggleOliveMap').onclick=()=>{mapVisible=!mapVisible;$('toggleOliveMap').textContent=mapVisible?'Haritayı gizle':'Haritayı göster';if(data)draw()};
 $('fitOliveMap').onclick=()=>{if(map&&mapBounds)map.fitBounds(mapBounds.pad(.12),{maxZoom:14})};
 $('oliveMap').addEventListener('click',e=>{const go=e.target.closest('[data-go-card]');if(!go)return;const el=document.querySelector(`article[data-id="${CSS.escape(go.dataset.goCard)}"]`);if(!el)return;el.scrollIntoView({behavior:'smooth',block:'center'});el.classList.remove('is-flash');void el.offsetWidth;el.classList.add('is-flash')});
