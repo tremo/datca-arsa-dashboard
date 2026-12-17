@@ -1,8 +1,10 @@
 import {$,esc,num,money,readableTitle,decisionMark,connect,loadOlive,saveDecisionOnly,getAsset} from './client.js';
+import {installBasemaps} from './basemaps.js';
 // The olive channel's last round (meta/olive) in the same card as a Datça listing: score, photo, links, the same ★ / ☆ / Ele buttons.
 // A decision is written to the listing's feedback document exactly as on a Datça listing; Verda sends it to the olive store (never to Datça's
 // facts), and "Ele" keeps the listing out of the Telegram report. The page shows the dashboard's own word at once, Verda's when there is none.
 let data=null,feedback=new Map(),town='all',sort='score',mine='';
+let map=null,mapLayer=null,mapVisible=true,mapMarkers=new Map(),mapBounds=null,mapFittedOnce=false;
 const DONUM=1000;
 const SORTS=[['score','Puan'],['price','Fiyat'],['area','Alan'],['per','₺/m²'],['new','Yeni']];
 const key={score:r=>-r.score,price:r=>r.price_tl??Infinity,area:r=>-(r.area_m2??0),per:r=>r.per_m2??Infinity,new:r=>-(r.first_seen??0)};
@@ -12,6 +14,62 @@ const band=s=>s>=70?'hi':s>=50?'mid':'lo';
 const mShort=v=>v==null?'—':v>=1e6?`${num(Math.round(v/1e5)/10)} M ₺`:money(v);
 const pts=p=>p.points==null?'<small>bilinmiyor</small>':`<b>${num(p.points)}</b><small>/${num(p.max)}</small>`;
 const smallLink=(url,label)=>url?`<a class="button ask-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)} ↗</a>`:'';
+const ringPairs=flat=>{if(!Array.isArray(flat)||flat.length<6)return null;const out=[];for(let i=0;i+1<flat.length;i+=2)out.push([Number(flat[i]),Number(flat[i+1])]);return out.length>=3?out:null};
+const markerColor=r=>{const d=decisionOf(r);if(d==='shortlist')return '#d97706';if(d==='maybe')return '#2563eb';return r.score>=70?'#16a34a':r.score>=50?'#0d9488':'#6b7280'};
+const nearQuarry=r=>r.nearby?.quarry_km!=null&&r.nearby.quarry_km<2;
+function ensureMap(){
+ if(map||!window.L)return map;
+ map=L.map('oliveMap',{scrollWheelZoom:true}).setView([37.62,27.85],10);
+ installBasemaps(map,{compact:false});
+ mapLayer=L.featureGroup().addTo(map);
+ return map}
+function popupHtml(r){
+ const d=decisionOf(r),mark=d==='shortlist'?'★ ':d==='maybe'?'☆ ':'';
+ const area=r.area_m2?`${num(Math.round(r.area_m2/100)/10)} dön.`:'—';
+ const per=r.per_m2?`${money(r.per_m2)}/m²`:'';
+ const slope=r.slope_pct!=null?`%${num(Math.round(r.slope_pct))} eğim`:'';
+ const elev=r.elevation_m!=null?`${num(Math.round(r.elevation_m))} m`:'';
+ const trees=[r.trees?`${num(r.trees)} ağaç`:'',r.sat?`uydu ${num(r.sat.large)} iri`:''].filter(Boolean).join(' · ');
+ const q=r.nearby?.quarry_km!=null?`Ocak ${num(Math.round(r.nearby.quarry_km*10)/10)} km`:'';
+ const gmaps=r.centre?`https://maps.google.com/?q=${r.centre[0]},${r.centre[1]}`:'';
+ return `<div class="ol-pop"><b>${esc(mark+(r.place||r.town||''))}${r.parcel?' · '+esc(r.parcel):''}</b><small>${esc(r.town)} · <b>${num(Math.round(r.score))} puan</b></small>`
+  +`<p>${esc([mShort(r.price_tl),area,per].filter(Boolean).join(' · '))}</p>`
+  +`<p>${esc([elev,slope,trees,q].filter(Boolean).join(' · '))}</p>`
+  +`<p class="ol-pop-links">${gmaps?`<a href="${esc(gmaps)}" target="_blank" rel="noopener noreferrer">Maps ↗</a>`:''}${r.tkgm?`<a href="${esc(r.tkgm)}" target="_blank" rel="noopener noreferrer">TKGM ↗</a>`:''}${r.sahibinden?`<a href="${esc(r.sahibinden)}" target="_blank" rel="noopener noreferrer">Sahibinden ↗</a>`:''}<button type="button" class="ol-pop-go" data-go-card="${esc(r.id)}">Karta git ↓</button></p></div>`}
+function drawMap(view){
+ const wrap=$('oliveMapWrap'),el=$('oliveMap'),cnt=$('oliveMapCount');
+ const mapped=view.filter(r=>Array.isArray(r.centre)&&r.centre.length>=2);
+ if(!mapped.length){cnt.textContent='Konumlu parsel yok';if(mapLayer)mapLayer.clearLayers();mapMarkers.clear();mapBounds=null;return}
+ cnt.textContent=`${num(mapped.length)}/${num(view.length)} parsel haritada`;
+ if(!mapVisible){el.hidden=true;return}
+ el.hidden=false;
+ if(!ensureMap())return;
+ mapLayer.clearLayers();mapMarkers.clear();
+ const pts=[];
+ for(const r of mapped){
+  const col=markerColor(r),stroke=nearQuarry(r)?'#dc2626':'#111';
+  const polyPts=ringPairs(r.ring),pop=popupHtml(r);
+  let target=null;
+  if(polyPts){
+   target=L.polygon(polyPts,{color:nearQuarry(r)?'#dc2626':col,weight:3,fillColor:col,fillOpacity:.28}).bindPopup(pop).addTo(mapLayer);
+  }
+  const m=L.circleMarker([r.centre[0],r.centre[1]],{radius:decisionOf(r)==='shortlist'?9:7,color:stroke,weight:nearQuarry(r)?3:2,fillColor:col,fillOpacity:.92}).bindPopup(pop).addTo(mapLayer);
+  m.bindTooltip(`${r.place||r.town} · ${Math.round(r.score)}p · ${mShort(r.price_tl)}`,{direction:'top',offset:[0,-6]});
+  mapMarkers.set(String(r.id),{marker:m,poly:target,centre:r.centre});
+  pts.push([r.centre[0],r.centre[1]]);
+ }
+ mapBounds=L.latLngBounds(pts);
+ map.invalidateSize();
+ if(!mapFittedOnce){map.fitBounds(mapBounds.pad(.12),{maxZoom:14});mapFittedOnce=true}
+}
+function focusOnMap(id){
+ const rec=mapMarkers.get(String(id));if(!rec)return;
+ if(!mapVisible){mapVisible=true;$('toggleOliveMap').textContent='Haritayı gizle';$('oliveMap').hidden=false;map?.invalidateSize()}
+ $('oliveMapWrap').scrollIntoView({behavior:'smooth',block:'center'});
+ if(rec.poly&&rec.poly.getBounds?.().isValid()){map.fitBounds(rec.poly.getBounds().pad(.6),{maxZoom:16})}
+ else{map.setView(rec.centre,14)}
+ rec.marker.openPopup();
+}
 function parts(r){const rows=(r.parts||[]).map(p=>`<tr><td>${esc(p.label)}</td><td>${p.value==null?'—':esc(typeof p.value==='number'?num(p.value):p.value)}${p.why?`<small class="ol-why">${esc(p.why)}</small>`:''}</td><td class="ol-pts">${pts(p)}</td></tr>`).join('');
  const pen=(r.penalties||[]).map(p=>`<tr class="ol-pen"><td colspan="2">${esc(p.text)}</td><td class="ol-pts"><b>${num(p.points)}</b></td></tr>`).join('');
  return `<table class="ol-parts"><tbody>${rows}${pen}</tbody></table>`}
@@ -34,10 +92,11 @@ function card(r){const d=decisionOf(r),cell=(cls,label,value,tip='')=>`<div clas
  const flags=(r.flags||[]).filter(f=>!(r.gi&&f.text.includes(r.gi))).map(f=>`<span class="ol-flag ${esc(f.tone)}">${f.tone==='good'?'⭐':f.tone==='bad'?'🔴':'⚠'} ${esc(f.text)}</span>`);
  if(r.area_warning&&!(r.flags||[]).some(f=>f.text===r.area_warning))flags.push(`<span class="ol-flag warn">⚠ ${esc(r.area_warning)}</span>`);
  const buttons=MINE.map(([k,i,l])=>`<button type="button" class="qd qd-${k}" data-decide="${k}" aria-pressed="${d===k}">${i} ${k==='excluded'?'Ele':k==='shortlist'?'Kısa liste':'Belki'}</button>`).join('');
+ const mapBtn=Array.isArray(r.centre)&&r.centre.length>=2?`<button type="button" class="button ask-link" data-map-focus="${esc(r.id)}">Haritada göster</button>`:'';
  return `<article class="listing rc${d==='shortlist'?' is-shortlist':d==='maybe'?' is-maybe':''}${d==='excluded'?' is-dismissed':''}" data-id="${esc(r.id)}">
  <div class="rc-top"><span class="rc-score band-${band(r.score)}" title="Zeytinlik puanı; bilinen kalemlerin en çok ${num(r.known_max)} puanı"><b>${num(Math.round(r.score))}</b><small>puan</small>${star}</span>
  <div class="rc-id"><h3 title="${esc(readableTitle(r.title))}">${decisionMark(d)}<span>${esc(readableTitle(r.title))}</span></h3>${sub}</div>${nums}</div>
- <div class="rc-crit">${chips(r)}<span class="rc-links">${thumb(r)}${smallLink(r.sahibinden,'Sahibinden')}${r.tkgm?smallLink(r.tkgm,'TKGM'):''}</span></div>
+ <div class="rc-crit">${chips(r)}<span class="rc-links">${thumb(r)}${mapBtn}${smallLink(r.sahibinden,'Sahibinden')}${r.tkgm?smallLink(r.tkgm,'TKGM'):''}</span></div>
  ${flags.length?`<p class="rc-foot ol-flags">${flags.join(' · ')}</p>`:''}${sat(r)}
  <div class="rc-foot ol-actions" role="group" aria-label="Kararın">${buttons}<span class="ol-saved" role="status"></span></div>
  <details class="rc-foot ol-more"><summary>Puan dökümü${(r.unknown||[]).length?` · ${num(r.unknown.length)} bilinmeyen`:''}</summary>${parts(r)}${(r.unknown||[]).length?`<p class="dt-note">Bilinmeyen: ${esc(r.unknown.join(' · '))}</p>`:''}
@@ -50,8 +109,12 @@ function draw(){const rows=data.rows||[],count=k=>rows.filter(r=>decisionOf(r)==
   +'<span class="ol-sort">Sırala:'+SORTS.map(([k,l])=>`<button type="button" data-s="${k}" aria-pressed="${k===sort}">${l}</button>`).join('')+'</span>'
   +`<div class="ol-mine">${MINE.map(([k,i,l])=>count(k)||mine===k?`<button type="button" class="qd qd-${k}" data-m="${k}" aria-pressed="${mine===k}"><i aria-hidden="true">${i}</i>${l} <b>${num(count(k))}</b></button>`:'').join('')}</div>`;
  const view=visible.filter(r=>town==='all'||r.town===town).slice().sort((a,b)=>key[sort](a)-key[sort](b));
- $('oliveBody').innerHTML=view.length?view.map(card).join(''):`<p class="notice">${mine?'Bu kararla işaretlediğin ilan yok.':'Bu süzgece uyan ilan yok.'}</p>`}
-$('oliveFilters').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.t)town=b.dataset.t;if(b.dataset.s)sort=b.dataset.s;if(b.dataset.m)mine=mine===b.dataset.m?'':b.dataset.m;draw()};
+ $('oliveBody').innerHTML=view.length?view.map(card).join(''):`<p class="notice">${mine?'Bu kararla işaretlediğin ilan yok.':'Bu süzgece uyan ilan yok.'}</p>`;
+ drawMap(view)}
+$('oliveFilters').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.t){town=b.dataset.t;mapFittedOnce=false}if(b.dataset.s)sort=b.dataset.s;if(b.dataset.m){mine=mine===b.dataset.m?'':b.dataset.m;mapFittedOnce=false}draw()};
+$('toggleOliveMap').onclick=()=>{mapVisible=!mapVisible;$('toggleOliveMap').textContent=mapVisible?'Haritayı gizle':'Haritayı göster';if(data)draw()};
+$('fitOliveMap').onclick=()=>{if(map&&mapBounds)map.fitBounds(mapBounds.pad(.12),{maxZoom:14})};
+$('oliveMap').addEventListener('click',e=>{const go=e.target.closest('[data-go-card]');if(!go)return;const el=document.querySelector(`article[data-id="${CSS.escape(go.dataset.goCard)}"]`);if(!el)return;el.scrollIntoView({behavior:'smooth',block:'center'});el.classList.remove('is-flash');void el.offsetWidth;el.classList.add('is-flash')});
 // The same buttons as a Datça listing: pressing the chosen one again takes the decision back.
 async function decide(article,choice){const id=article.dataset.id,r=data.rows.find(x=>String(x.id)===id),now=decisionOf(r),next=now===choice?'':choice,status=article.querySelector('.ol-saved');
  article.querySelectorAll('[data-decide]').forEach(b=>b.disabled=true);status.textContent='Kaydediliyor…';
@@ -64,7 +127,8 @@ async function openSat(b){const label=b.textContent;b.disabled=true;b.textConten
  try{const src=await getAsset(b.dataset.sat);gallery={list:[{full:src}],i:0,title:`${b.dataset.title} · uydudan sayılan taçlar (sarı: iri, mavi: küçük)`};$('photoViewer').dataset.gallery='';$('photoViewer').showModal();showPhoto();b.textContent=label}
  catch(e){b.textContent='Resim açılamadı'}finally{b.disabled=false}}
 const step=d=>{if(gallery.list.length<2)return;gallery.i=(gallery.i+d+gallery.list.length)%gallery.list.length;showPhoto()};
-$('oliveBody').onclick=e=>{const sb=e.target.closest('[data-sat]');if(sb){openSat(sb);return}
+$('oliveBody').onclick=e=>{const mf=e.target.closest('[data-map-focus]');if(mf){focusOnMap(mf.dataset.mapFocus);return}
+ const sb=e.target.closest('[data-sat]');if(sb){openSat(sb);return}
  const g=e.target.closest('[data-gallery]');if(g){const r=data.rows.find(x=>String(x.id)===g.dataset.gallery);gallery={list:r.photos,i:0,title:readableTitle(r.title)};$('photoViewer').dataset.gallery='1';$('photoViewer').showModal();showPhoto();return}
  const b=e.target.closest('[data-decide]');if(b)decide(b.closest('article'),b.dataset.decide)};
 $('photoPrev').onclick=()=>step(-1);$('photoNext').onclick=()=>step(1);$('closePhoto').onclick=()=>$('photoViewer').close();
