@@ -6,8 +6,8 @@ import {installBasemaps} from './basemaps.js';
 let data=null,feedback=new Map(),town='all',sort='score',mine='';
 let map=null,mapLayer=null,mapVisible=true,mapMarkers=new Map(),mapBounds=null,mapFittedOnce=false;
 const DONUM=1000;
-const SORTS=[['score','Puan'],['price','Fiyat'],['area','Alan'],['per','₺/m²'],['new','Yeni']];
-const key={score:r=>-r.score,price:r=>r.price_tl??Infinity,area:r=>-(r.area_m2??0),per:r=>r.per_m2??Infinity,new:r=>-(r.first_seen??0)};
+const SORTS=[['score','Puan'],['price','Fiyat'],['area','Alan'],['per','₺/m²'],['slope','Eğim'],['new','Yeni']];
+const key={score:r=>-r.score,price:r=>r.price_tl??Infinity,area:r=>-(r.area_m2??0),per:r=>r.per_m2??Infinity,slope:r=>r.slope_pct??Infinity,new:r=>-(r.first_seen??0)};
 const MINE=[['shortlist','★','Kısa listem'],['maybe','☆','Belki'],['excluded','✕','Elediklerin']];
 const decisionOf=r=>{const f=feedback.get(String(r.id));return f&&'decision' in f?f.decision||'':r.decision||''};
 const band=s=>s>=70?'hi':s>=50?'mid':'lo';
@@ -17,6 +17,12 @@ const smallLink=(url,label)=>url?`<a class="button ask-link" href="${esc(url)}" 
 const ringPairs=flat=>{if(!Array.isArray(flat)||flat.length<6)return null;const out=[];for(let i=0;i+1<flat.length;i+=2)out.push([Number(flat[i]),Number(flat[i+1])]);return out.length>=3?out:null};
 const markerColor=r=>{const d=decisionOf(r);if(d==='shortlist')return '#d97706';if(d==='maybe')return '#2563eb';return r.score>=70?'#16a34a':r.score>=50?'#0d9488':'#6b7280'};
 const nearQuarry=r=>r.nearby?.quarry_km!=null&&r.nearby.quarry_km<2;
+const ROAD_CHIP={
+ corridor_candidate:['yes','✓','Kadastro yol adayı'],
+ road_parcel:['yes','✓','Kadastro yolu'],
+ inconclusive:['unknown','?','Yol belirsiz'],
+ all_edges_numbered_neighbors:['no','!','Kadastro yolu yok'],
+};
 function ensureMap(){
  if(map||!window.L)return map;
  map=L.map('oliveMap',{scrollWheelZoom:true}).setView([37.62,27.85],10);
@@ -73,10 +79,17 @@ function focusOnMap(id){
 function parts(r){const rows=(r.parts||[]).map(p=>`<tr><td>${esc(p.label)}</td><td>${p.value==null?'—':esc(typeof p.value==='number'?num(p.value):p.value)}${p.why?`<small class="ol-why">${esc(p.why)}</small>`:''}</td><td class="ol-pts">${pts(p)}</td></tr>`).join('');
  const pen=(r.penalties||[]).map(p=>`<tr class="ol-pen"><td colspan="2">${esc(p.text)}</td><td class="ol-pts"><b>${num(p.points)}</b></td></tr>`).join('');
  return `<table class="ol-parts"><tbody>${rows}${pen}</tbody></table>`}
-// Sit, parcel and GI as the same chips a Datça card shows for its critical checks.
+// Sit, parcel, road, quarry and GI as visible chips on every card.
 function chips(r){const out=[];
  out.push(r.sit==null?['unknown','?','Sit bakılmadı']:r.sit.length?['no','!','Sit: '+r.sit.join(', ')]:['yes','✓','Sit yok']);
  out.push(r.parcel?['yes','✓','Parsel '+r.parcel]:['unknown','?','Parsel bulunamadı']);
+ if(r.road&&ROAD_CHIP[r.road])out.push(ROAD_CHIP[r.road]);
+ else out.push(['unknown','?','Yol bakılmadı']);
+ if(r.nearby?.quarry_km!=null){
+  const q=Math.round(r.nearby.quarry_km*10)/10;
+  out.push(q<2?['no','!','Ocak '+num(q)+' km'+(r.nearby.quarries_2km>1?` (${r.nearby.quarries_2km} adet)`:'')]:['yes','✓','Ocak '+num(q)+' km']);
+ }
+ if(r.nearby?.wind_km!=null&&r.nearby.wind_km<2)out.push(['no','!','Türbin '+num(Math.round(r.nearby.wind_km*10)/10)+' km']);
  if(r.gi)out.push(['yes','🏅',r.gi]);
  return out.map(([s,i,t])=>`<span class="chip state-${s}"><i aria-hidden="true">${esc(i)}</i>${esc(t)}</span>`).join('')}
 function thumb(r){const p=r.photos||[];return p.length?`<button type="button" class="rc-thumb" data-gallery="${esc(r.id)}" data-count="${p.length}" aria-label="${p.length} fotoğrafı aç"><img src="${esc(p[0].thumb)}" alt="" loading="lazy" onerror="this.parentNode.textContent='Fotoğraf açılmadı'"></button>`:''}
@@ -87,8 +100,11 @@ function sat(r){const s=r.sat;if(!s)return '';
 function card(r){const d=decisionOf(r),cell=(cls,label,value,tip='')=>`<div class="${cls}"${tip?` title="${esc(tip)}"`:''}><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`;
  const star=d==='shortlist'?'<i class="rc-star" role="img" aria-label="Kısa listende">★</i>':d==='maybe'?'<i class="rc-star is-maybe" role="img" aria-label="Belki dedin">☆</i>':'';
  const ground=r.elevation_m!=null?`${num(Math.round(r.elevation_m))} m`:'—';
- const nums=`<dl class="rc-nums">${cell('c-price','Fiyat',mShort(r.price_tl),money(r.price_tl))}${cell('c-area','Alan',r.area_m2?num(r.area_m2/DONUM)+' dön.':'—',r.area_m2?num(r.area_m2)+' m²':'')}${cell('c-unit','m²',r.per_m2?money(r.per_m2):'—','m² fiyatı')}${cell('c-trees','Ağaç',(r.trees?num(r.trees):'—')+(r.sat?` · uydu ${num(r.sat.large)}`:''),[r.trees_how,r.sat&&`uydudan ${num(r.sat.large)} iri taç`].filter(Boolean).join(' · '))}${cell('c-elev','Rakım',ground,r.elevation_m!=null?`%${num(Math.round(r.slope_pct??0))} eğim${r.faces?' · '+r.faces:''}`:'')}</dl>`;
+ const sl=r.slope_pct!=null?`%${num(Math.round(r.slope_pct*10)/10)}`:'—';
+ const slCls='c-slope'+(r.slope_pct==null?'':r.slope_pct<=15?' is-good':r.slope_pct>25?' is-bad':'');
+ const nums=`<dl class="rc-nums">${cell('c-price','Fiyat',mShort(r.price_tl),money(r.price_tl))}${cell('c-area','Alan',r.area_m2?num(Math.round(r.area_m2/100)/10)+' dön.':'—',r.area_m2?num(r.area_m2)+' m²':'')}${cell('c-unit','₺/m²',r.per_m2?money(r.per_m2):'—','m² fiyatı')}${cell('c-trees','Ağaç',(r.trees?num(r.trees):'—')+(r.sat?` · u:${num(r.sat.large)}`:''),[r.trees_how,r.sat&&`uydudan ${num(r.sat.large)} iri + ${num(r.sat.all-r.sat.large)} küçük taç`].filter(Boolean).join(' · '))}${cell(slCls,'Eğim',sl,r.faces?'Bakı: '+r.faces:'')}${cell('c-elev','Rakım',ground,r.faces?'Bakı: '+r.faces:'')}</dl>`;
  const sub=`<p class="rc-sub"><span class="rc-place"><strong>${esc(r.place||'—')}</strong> · ${esc(r.town)}</span>${r.kind?`<strong class="rc-type">${esc(r.kind)}</strong>`:''}<span>#${esc(r.id)}</span></p>`;
+ const extras=[r.faces?`Bakı: ${r.faces}`:'',r.seller_road?`İlan yol: ${r.seller_road}`:'',r.water?`Su: ${r.water}`:'',r.variety?`Çeşit: ${r.variety}`:'',r.heat40_days!=null?`2040'lar: ${num(Math.round(r.heat40_days))} gün ≥40 °C`:''].filter(Boolean);
  const flags=(r.flags||[]).filter(f=>!(r.gi&&f.text.includes(r.gi))).map(f=>`<span class="ol-flag ${esc(f.tone)}">${f.tone==='good'?'⭐':f.tone==='bad'?'🔴':'⚠'} ${esc(f.text)}</span>`);
  if(r.area_warning&&!(r.flags||[]).some(f=>f.text===r.area_warning))flags.push(`<span class="ol-flag warn">⚠ ${esc(r.area_warning)}</span>`);
  const buttons=MINE.map(([k,i,l])=>`<button type="button" class="qd qd-${k}" data-decide="${k}" aria-pressed="${d===k}">${i} ${k==='excluded'?'Ele':k==='shortlist'?'Kısa liste':'Belki'}</button>`).join('');
@@ -97,6 +113,7 @@ function card(r){const d=decisionOf(r),cell=(cls,label,value,tip='')=>`<div clas
  <div class="rc-top"><span class="rc-score band-${band(r.score)}" title="Zeytinlik puanı; bilinen kalemlerin en çok ${num(r.known_max)} puanı"><b>${num(Math.round(r.score))}</b><small>puan</small>${star}</span>
  <div class="rc-id"><h3 title="${esc(readableTitle(r.title))}">${decisionMark(d)}<span>${esc(readableTitle(r.title))}</span></h3>${sub}</div>${nums}</div>
  <div class="rc-crit">${chips(r)}<span class="rc-links">${thumb(r)}${mapBtn}${smallLink(r.sahibinden,'Sahibinden')}${r.tkgm?smallLink(r.tkgm,'TKGM'):''}</span></div>
+ ${extras.length?`<p class="rc-foot ol-meta-line">${esc(extras.join(' · '))}</p>`:''}
  ${flags.length?`<p class="rc-foot ol-flags">${flags.join(' · ')}</p>`:''}${sat(r)}
  <div class="rc-foot ol-actions" role="group" aria-label="Kararın">${buttons}<span class="ol-saved" role="status"></span></div>
  <details class="rc-foot ol-more"><summary>Puan dökümü${(r.unknown||[]).length?` · ${num(r.unknown.length)} bilinmeyen`:''}</summary>${parts(r)}${(r.unknown||[]).length?`<p class="dt-note">Bilinmeyen: ${esc(r.unknown.join(' · '))}</p>`:''}
