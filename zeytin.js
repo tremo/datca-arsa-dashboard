@@ -22,6 +22,7 @@ const ROAD_CHIP={
  road_parcel:['yes','✓','Kadastro yolu'],
  inconclusive:['unknown','?','Yol belirsiz'],
  all_edges_numbered_neighbors:['no','!','Kadastro yolu yok'],
+ owner_no_road:['no','!','Yol yok (sen baktın)'],
 };
 function ensureMap(){
  if(map||!window.L)return map;
