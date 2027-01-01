@@ -14,6 +14,8 @@ const band=s=>s>=70?'hi':s>=50?'mid':'lo';
 const mShort=v=>v==null?'—':v>=1e6?`${num(Math.round(v/1e5)/10)} M ₺`:money(v);
 const pts=p=>p.points==null?'<small>bilinmiyor</small>':`<b>${num(p.points)}</b><small>/${num(p.max)}</small>`;
 const smallLink=(url,label)=>url?`<a class="button ask-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)} ↗</a>`:'';
+const sourceLabel=r=>r.source==='emlakjet'||String(r.id||'').startsWith('ej:')?'Emlakjet':r.source==='hepsiemlak'||String(r.id||'').startsWith('he:')?'Hepsiemlak':'Sahibinden';
+const tkgmHref=u=>u?String(u).replace('/#ara/idari/','/ara/idari/'):'';
 const ringPairs=flat=>{if(!Array.isArray(flat)||flat.length<6)return null;const out=[];for(let i=0;i+1<flat.length;i+=2)out.push([Number(flat[i]),Number(flat[i+1])]);return out.length>=3?out:null};
 const markerColor=r=>{const d=decisionOf(r);if(d==='shortlist')return '#d97706';if(d==='maybe')return '#2563eb';return r.score>=70?'#16a34a':r.score>=50?'#0d9488':'#6b7280'};
 const nearQuarry=r=>r.nearby?.quarry_km!=null&&r.nearby.quarry_km<2;
@@ -50,7 +52,7 @@ function popupHtml(r){
  return `<div class="ol-pop"><b>${esc(mark+(r.place||r.town||''))}${r.parcel?' · '+esc(r.parcel):''}</b><small>${esc(r.town)} · <b>${num(Math.round(r.score))} puan</b></small>`
   +`<p>${esc([mShort(r.price_tl),area,per].filter(Boolean).join(' · '))}</p>`
   +`<p>${esc([elev,slope,trees,q].filter(Boolean).join(' · '))}</p>`
-  +`<p class="ol-pop-links">${gmaps?`<a href="${esc(gmaps)}" target="_blank" rel="noopener noreferrer">Maps ↗</a>`:''}${r.tkgm?`<a href="${esc(r.tkgm)}" target="_blank" rel="noopener noreferrer">TKGM ↗</a>`:''}${r.sahibinden?`<a href="${esc(r.sahibinden)}" target="_blank" rel="noopener noreferrer">Sahibinden ↗</a>`:''}<button type="button" class="ol-pop-go" data-go-card="${esc(r.id)}">Karta git ↓</button></p></div>`}
+  +`<p class="ol-pop-links">${gmaps?`<a href="${esc(gmaps)}" target="_blank" rel="noopener noreferrer">Maps ↗</a>`:''}${r.tkgm?`<a href="${esc(tkgmHref(r.tkgm))}" target="_blank" rel="noopener noreferrer">TKGM ↗</a>`:''}${r.sahibinden?`<a href="${esc(r.sahibinden)}" target="_blank" rel="noopener noreferrer">${esc(sourceLabel(r))} ↗</a>`:''}<button type="button" class="ol-pop-go" data-go-card="${esc(r.id)}">Karta git ↓</button></p></div>`}
 function drawMap(view){
  const wrap=$('oliveMapWrap'),el=$('oliveMap'),cnt=$('oliveMapCount');
  const mapped=view.filter(r=>Array.isArray(r.centre)&&r.centre.length>=2);
@@ -114,12 +116,17 @@ function thumb(r){const p=r.photos||[];return p.length?`<button type="button" cl
 const month=d=>d?new Date(d+'T00:00').toLocaleDateString('tr-TR',{month:'long',year:'numeric'}):'';
 function sat(r){const s=r.sat;if(!s)return '';
  return `<div class="rc-foot ol-sat"><p><b>Uydudan ${num(s.large)} iri</b> + ${num(s.all-s.large)} küçük taç${s.date?` · görüntü ${esc(month(s.date))}`:''} · ${esc(s.compare||'')}${s.asset?` <button type="button" class="button ask-link" data-sat="${esc(s.asset)}" data-title="${esc(readableTitle(r.title))}">Noktalı resim</button>`:''}</p>${s.review?`<p class="dt-note">Göz kontrolü: ${esc(s.review)}</p>`:''}</div>`}
+function photoReview(r){const pr=r.photo_review;if(!pr||(!pr.summary&&!pr.tree_age))return '';
+ const head=[pr.tree_age?`Ağaç: ${pr.tree_age}`:'',pr.summary||''].filter(Boolean).join(' · ');
+ const extra=[pr.tree_health,pr.terrain_notes].filter(Boolean).join(' · ');
+ return `<div class="rc-foot ol-sat"><p><b>Foto inceleme:</b> ${esc(head)}</p>${extra?`<p class="dt-note">${esc(extra)}</p>`:''}</div>`}
 function card(r){const d=decisionOf(r),cell=(cls,label,value,tip='')=>`<div class="${cls}"${tip?` title="${esc(tip)}"`:''}><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`;
  const star=d==='shortlist'?'<i class="rc-star" role="img" aria-label="Kısa listende">★</i>':d==='maybe'?'<i class="rc-star is-maybe" role="img" aria-label="Belki dedin">☆</i>':'';
  const ground=r.elevation_m!=null?`${num(Math.round(r.elevation_m))} m`:'—';
  const sl=r.slope_pct!=null?`%${num(Math.round(r.slope_pct*10)/10)}`:'—';
  const nums=`<dl class="rc-nums">${cell('c-price','Fiyat',mShort(r.price_tl),money(r.price_tl))}${cell('c-area','Alan',r.area_m2?num(Math.round(r.area_m2/100)/10)+' dön.':'—',r.area_m2?num(r.area_m2)+' m²':'')}${cell('c-unit','₺/m²',r.per_m2?money(r.per_m2):'—','m² fiyatı')}${cell('c-trees','Ağaç',(r.trees?num(r.trees):'—')+(r.sat?` · u:${num(r.sat.large)}`:''),[r.trees_how,r.sat&&`uydudan ${num(r.sat.large)} iri + ${num(r.sat.all-r.sat.large)} küçük taç`].filter(Boolean).join(' · '))}${cell('c-slope','Eğim',sl,r.faces?'Bakı: '+r.faces:'')}${cell('c-elev','Rakım',ground,r.faces?'Bakı: '+r.faces:'')}</dl>`;
- const sub=`<p class="rc-sub"><span class="rc-place"><strong>${esc(r.place||'—')}</strong> · ${esc(r.town)}</span>${r.kind?`<strong class="rc-type">${esc(r.kind)}</strong>`:''}<span>#${esc(r.id)}</span></p>`;
+ const src=sourceLabel(r);
+ const sub=`<p class="rc-sub"><span class="rc-place"><strong>${esc(r.place||'—')}</strong> · ${esc(r.town)}</span>${r.kind?`<strong class="rc-type">${esc(r.kind)}</strong>`:''}${src!=='Sahibinden'?`<strong class="rc-type">${esc(src)}</strong>`:''}<span>#${esc(r.id)}</span></p>`;
  const extras=[r.faces?`Bakı: ${r.faces}`:'',r.seller_road?`İlan yol: ${r.seller_road}`:'',r.water?`Su: ${r.water}`:'',r.variety?`Çeşit: ${r.variety}`:'',r.heat40_days!=null?`2040'lar: ${num(Math.round(r.heat40_days))} gün ≥40 °C`:''].filter(Boolean);
  const flags=(r.flags||[]).filter(f=>!(r.gi&&f.text.includes(r.gi))).map(f=>`<span class="ol-flag ${esc(f.tone)}">${f.tone==='good'?'⭐':f.tone==='bad'?'🔴':'⚠'} ${esc(f.text)}</span>`);
  if(r.area_warning&&!(r.flags||[]).some(f=>f.text===r.area_warning))flags.push(`<span class="ol-flag warn">⚠ ${esc(r.area_warning)}</span>`);
@@ -128,9 +135,9 @@ function card(r){const d=decisionOf(r),cell=(cls,label,value,tip='')=>`<div clas
  return `<article class="listing rc${d==='shortlist'?' is-shortlist':d==='maybe'?' is-maybe':''}${d==='excluded'?' is-dismissed':''}" data-id="${esc(r.id)}">
  <div class="rc-top"><span class="rc-score band-${band(r.score)}" title="Zeytinlik puanı; bilinen kalemlerin en çok ${num(r.known_max)} puanı"><b>${num(Math.round(r.score))}</b><small>puan</small>${star}</span>
  <div class="rc-id"><h3 title="${esc(readableTitle(r.title))}">${decisionMark(d)}<span>${esc(readableTitle(r.title))}</span></h3>${sub}</div>${nums}</div>
- <div class="rc-crit">${chips(r)}<span class="rc-links">${thumb(r)}${mapBtn}${smallLink(r.sahibinden,'Sahibinden')}${r.tkgm?smallLink(r.tkgm,'TKGM'):''}</span></div>
+ <div class="rc-crit">${chips(r)}<span class="rc-links">${thumb(r)}${mapBtn}${smallLink(r.sahibinden,src)}${r.tkgm?smallLink(tkgmHref(r.tkgm),'TKGM'):''}</span></div>
  ${extras.length?`<p class="rc-foot ol-meta-line">${esc(extras.join(' · '))}</p>`:''}
- ${flags.length?`<p class="rc-foot ol-flags">${flags.join(' · ')}</p>`:''}${sat(r)}
+ ${flags.length?`<p class="rc-foot ol-flags">${flags.join(' · ')}</p>`:''}${sat(r)}${photoReview(r)}
  <div class="rc-foot ol-actions" role="group" aria-label="Kararın">${buttons}<span class="ol-saved" role="status"></span></div>
  <details class="rc-foot ol-more"><summary>Puan dökümü${(r.unknown||[]).length?` · ${num(r.unknown.length)} bilinmeyen`:''}</summary>${parts(r)}${(r.unknown||[]).length?`<p class="dt-note">Bilinmeyen: ${esc(r.unknown.join(' · '))}</p>`:''}
  ${r.trees_how?`<p class="dt-note">Ağaç: ${esc(r.trees_how)}</p>`:''}${r.sat?.note?`<p class="dt-note">Uydu sayımı: ${esc(r.sat.note)} Sayım tahmindir: zeytin, yabani zeytin, meşe ve maki yukarıdan benzer görünür; genç fidanlar görünmez.</p>`:''}${r.heat40_days!=null?`<p class="dt-note">Bilgi: 2040'larda yılda ${num(Math.round(r.heat40_days))} gün ≥40 °C</p>`:''}</details></article>`}
